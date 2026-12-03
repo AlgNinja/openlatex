@@ -1,0 +1,88 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-openlatex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeMe}
+      POSTGRES_DB: ${POSTGRES_DB:-openlatex}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-openlatex} -d ${POSTGRES_DB:-openlatex}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  compiler:
+    build:
+      context: ./compiler
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 2.0
+    networks:
+      - compiler_net
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/latex-compiler", "-healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "8080"
+      COMPILER_URL: "http://compiler:8081"
+    depends_on:
+      db:
+        condition: service_healthy
+      compiler:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app_net
+      - compiler_net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+    networks:
+      - app_net
+
+volumes:
+  postgres_data:
+
+networks:
+  app_net:
+    driver: bridge
+  compiler_net:
+    driver: bridge
+    internal: true

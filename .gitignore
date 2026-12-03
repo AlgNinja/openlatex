@@ -1,0 +1,15 @@
+# Dependencies & build artifacts
+node_modules/
+frontend/dist/
+backend/bin/
+compiler/bin/
+
+# Local environment files (keep .env.example committed; never commit real .env secrets)
+.env
+!.env.example
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
